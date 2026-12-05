@@ -2,7 +2,7 @@
 
 - **Submission Header:** Problem 1 – High-Precision Bond Pricing Engine
 - **Candidate Name:** Mansaa Kohli
-- **Institution & Roll Identifier:** VIT | 23BAI10276
+- **Institution & Roll Identifier:** VIT Bhopal University | 23BAI10276
 - **GitHub Repository Link:** https://github.com/mansaakohli15/BondSphere
 - **Target Commit Hash:** `[PENDING_FINAL_COMMIT_SHA]`
 

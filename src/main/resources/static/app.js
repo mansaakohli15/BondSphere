@@ -60,8 +60,8 @@ function gridAndYAxis(padX, padY, w, h, minY, maxY, yDigits = 2) {
     const midY = (minY + maxY) / 2;
     return [minY, midY, maxY].map(v => {
         const y = padY + h - ((v - minY) / (maxY - minY || 1)) * h;
-        return `<line x1="${padX}" y1="${y.toFixed(1)}" x2="${padX + w}" y2="${y.toFixed(1)}" stroke="#eef2f7"/>
-                <text x="${padX - 6}" y="${(y + 3).toFixed(1)}" font-size="9.5" text-anchor="end" fill="#64748b">${v.toFixed(yDigits)}</text>`;
+        return `<line x1="${padX}" y1="${y.toFixed(1)}" x2="${padX + w}" y2="${y.toFixed(1)}" stroke="#e6ecf4" stroke-dasharray="2 3"/>
+                <text x="${padX - 7}" y="${(y + 3).toFixed(1)}" font-size="9.5" font-family="ui-monospace, Consolas, monospace" text-anchor="end" fill="#64748b">${v.toFixed(yDigits)}</text>`;
     }).join('');
 }
 
@@ -90,8 +90,11 @@ async function runPrice() {
         $('#kpi-cvx').textContent = fmt(res.convexity, 6);
         $('#kpi-dv01').textContent = fmt(res.dv01Per100, 6);
         $('#macdur-pill').textContent = `MacDur: ${fmt(res.macaulayDuration, 6)} yrs`;
-        $('#audit-badge').textContent =
-            `Invariants: ${res.invariantPassed ? 'PASS' : 'FAIL'} (${res.invariantChecks} checks) · SHA256 ${res.inputHash.slice(0, 12)}…`;
+
+        const badge = $('#audit-badge');
+        badge.className = `badge ${res.invariantPassed ? 'badge-ok' : 'badge-warn'}`;
+        badge.textContent = `Invariants: ${res.invariantPassed ? 'PASS' : 'FAIL'} (${res.invariantChecks} checks) · SHA256 ${res.inputHash.slice(0, 10)}…`;
+
         $('#notional-summary').textContent =
             `Holding Notional: Clean=${fmt(res.cleanAmount, 2)} · Accrued=${fmt(res.accruedAmount, 2)} · Dirty=${fmt(res.dirtyAmount, 2)} · DV01=${fmt(res.dv01Amount, 2)}`;
         $('#flow-count').textContent = `${res.cashFlows.length} remaining flow(s)`;
@@ -131,8 +134,10 @@ async function runSolveYield() {
         $('#kpi-moddur').textContent = fmt(res.modifiedDuration, 6);
         $('#kpi-cvx').textContent = fmt(res.convexity, 6);
         $('#kpi-dv01').textContent = fmt(res.dv01Per100, 6);
-        $('#audit-badge').textContent =
-            `Solved Yield=${(Number(res.solvedYield) * 100).toFixed(6)}% (${res.iterations} iters, ${res.bisectionSteps} bisections)`;
+
+        const badge = $('#audit-badge');
+        badge.className = 'badge badge-ok';
+        badge.textContent = `Solved Yield=${(Number(res.solvedYield) * 100).toFixed(6)}% (${res.iterations} iters, ${res.bisectionSteps} bisections)`;
     } catch (e) {
         showStatus(e.message);
     }
@@ -141,29 +146,55 @@ async function runSolveYield() {
 function drawShockChart(shocks, baseClean) {
     const svg = $('#shock-chart');
     if (!shocks || !shocks.length) return;
-    const pts = shocks.map(s => ({
-        x: Number(s.shockBasisPoints),
-        y: Number(s.shockedCleanPer100),
-        est: baseClean + Number(s.durationEstimatePer100)
-    }));
+    const pts = [
+        ...shocks.map(s => ({
+            x: Number(s.basisPoints),
+            y: Number(s.shockedCleanPer100),
+            est: baseClean + Number(s.durationEstimate)
+        })),
+        { x: 0, y: baseClean, est: baseClean }
+    ].sort((a, b) => a.x - b.x);
+
     const allY = pts.flatMap(p => [p.y, p.est]);
-    const minY = Math.min(...allY), maxY = Math.max(...allY);
-    const padX = 56, padY = 22, w = 640 - padX - 20, h = 220 - 2 * padY;
+    const padRange = Math.max(0.08, (Math.max(...allY) - Math.min(...allY)) * 0.12);
+    const minY = Math.min(...allY) - padRange;
+    const maxY = Math.max(...allY) + padRange;
+    const padX = 58, padY = 26, w = 640 - padX - 24, h = 220 - padY - 26;
     const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
     const sx = x => padX + ((x - minX) / (maxX - minX || 1)) * w;
     const sy = y => padY + h - ((y - minY) / (maxY - minY || 1)) * h;
 
     const polyActual = pts.map(p => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
     const polyDur = pts.map(p => `${sx(p.x).toFixed(1)},${sy(p.est).toFixed(1)}`).join(' ');
+    const basePt = pts.find(p => p.x === 0);
+
     svg.innerHTML = `
+        <defs>
+            <linearGradient id="shockGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#163e7a" stop-opacity="0.14"/>
+                <stop offset="100%" stop-color="#163e7a" stop-opacity="0.0"/>
+            </linearGradient>
+        </defs>
         ${gridAndYAxis(padX, padY, w, h, minY, maxY, 2)}
         <line x1="${padX}" y1="${padY + h}" x2="${padX + w}" y2="${padY + h}" stroke="#cbd5e1"/>
         <line x1="${padX}" y1="${padY}" x2="${padX}" y2="${padY + h}" stroke="#cbd5e1"/>
-        <polyline fill="none" stroke="#94a3b8" stroke-dasharray="4 4" stroke-width="1.5" points="${polyDur}"/>
-        <polyline fill="none" stroke="#1b4d89" stroke-width="2.2" points="${polyActual}"/>
-        ${pts.map(p => `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="3.8" fill="#1b4d89"><title>${p.x} bp: Clean=${p.y.toFixed(4)} (Dur Est=${p.est.toFixed(4)})</title></circle>
-            <text x="${sx(p.x)}" y="${padY + h + 14}" font-size="10" text-anchor="middle" fill="#64748b">${p.x > 0 ? '+' + p.x : p.x}bp</text>`).join('')}
-        <text x="${padX + 8}" y="${padY + 11}" font-size="10" fill="#1b4d89">Solid: Full Reprice · Dashed: Duration Linear Est.</text>`;
+        ${basePt ? `<line x1="${sx(0).toFixed(1)}" y1="${padY}" x2="${sx(0).toFixed(1)}" y2="${padY + h}" stroke="#cbd5e1" stroke-dasharray="3 3"/>` : ''}
+        <polygon fill="url(#shockGrad)" points="${sx(pts[0].x).toFixed(1)},${padY + h} ${polyActual} ${sx(pts[pts.length - 1].x).toFixed(1)},${padY + h}"/>
+        <polyline fill="none" stroke="#64748b" stroke-dasharray="5 4" stroke-width="1.6" points="${polyDur}"/>
+        <polyline fill="none" stroke="#163e7a" stroke-width="2.4" points="${polyActual}"/>
+        ${pts.map(p => {
+            const isBase = p.x === 0;
+            return `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="${isBase ? 4.8 : 3.8}" fill="${isBase ? '#0f766e' : '#163e7a'}" stroke="#ffffff" stroke-width="1.5">
+                        <title>${p.x} bp: Clean=${p.y.toFixed(4)} (Dur Est=${p.est.toFixed(4)})</title>
+                    </circle>
+                    <text x="${sx(p.x).toFixed(1)}" y="${padY + h + 15}" font-size="9.5" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="${isBase ? '#0f172a' : '#64748b'}" font-weight="${isBase ? '600' : '400'}">${p.x > 0 ? '+' + p.x : p.x}bp</text>`;
+        }).join('')}
+        <g transform="translate(${padX + 10}, 10)">
+            <line x1="0" y1="6" x2="14" y2="6" stroke="#163e7a" stroke-width="2.4"/>
+            <text x="19" y="9" font-size="10" fill="#1e293b" font-weight="600">Full Reprice</text>
+            <line x1="94" y1="6" x2="108" y2="6" stroke="#64748b" stroke-dasharray="4 3" stroke-width="1.6"/>
+            <text x="113" y="9" font-size="10" fill="#64748b">1st-Order Duration Tangent</text>
+        </g>`;
 }
 
 // 2. Curve & Key-Rate Risk
@@ -204,33 +235,49 @@ async function runCurvePrice() {
 function drawZeroCurve(snapshot) {
     const svg = $('#curve-chart');
     const pts = snapshot.curve.points.map((p, idx) => ({
-        label: p.tenor ? `${p.tenor.amount}${p.tenor.unit[0]}` : p.date,
+        label: p.tenor ? `${p.tenor.count}${p.tenor.unit}` : p.date,
         rate: Number(p.zeroRate) * 100,
         idx
     }));
-    const minY = Math.min(...pts.map(p => p.rate)) - 0.1;
-    const maxY = Math.max(...pts.map(p => p.rate)) + 0.1;
-    const padX = 50, padY = 20, w = 640 - padX - 20, h = 190 - 2 * padY;
+    const minY = Math.min(...pts.map(p => p.rate)) - 0.15;
+    const maxY = Math.max(...pts.map(p => p.rate)) + 0.22;
+    const padX = 52, padY = 22, w = 640 - padX - 24, h = 195 - padY - 26;
     const sx = i => padX + (i / (pts.length - 1 || 1)) * w;
     const sy = r => padY + h - ((r - minY) / (maxY - minY || 1)) * h;
     const line = pts.map(p => `${sx(p.idx).toFixed(1)},${sy(p.rate).toFixed(1)}`).join(' ');
+
     svg.innerHTML = `
+        <defs>
+            <linearGradient id="curveGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0f766e" stop-opacity="0.18"/>
+                <stop offset="100%" stop-color="#0f766e" stop-opacity="0.01"/>
+            </linearGradient>
+        </defs>
         ${gridAndYAxis(padX, padY, w, h, minY, maxY, 2)}
         <line x1="${padX}" y1="${padY + h}" x2="${padX + w}" y2="${padY + h}" stroke="#cbd5e1"/>
         <line x1="${padX}" y1="${padY}" x2="${padX}" y2="${padY + h}" stroke="#cbd5e1"/>
-        <polyline fill="none" stroke="#0f766e" stroke-width="2.2" points="${line}"/>
-        ${pts.map(p => `<circle cx="${sx(p.idx)}" cy="${sy(p.rate)}" r="3.6" fill="#0f766e"><title>${p.label}: ${p.rate.toFixed(4)}%</title></circle>
-            <text x="${sx(p.idx)}" y="${padY + h + 14}" font-size="10" text-anchor="middle" fill="#64748b">${p.label}</text>
-            <text x="${sx(p.idx)}" y="${sy(p.rate) - 7}" font-size="9" text-anchor="middle" fill="#0f766e">${p.rate.toFixed(2)}%</text>`).join('')}`;
+        <polygon fill="url(#curveGrad)" points="${sx(0).toFixed(1)},${padY + h} ${line} ${sx(pts.length - 1).toFixed(1)},${padY + h}"/>
+        <polyline fill="none" stroke="#0f766e" stroke-width="2.4" points="${line}"/>
+        ${pts.map(p => `<circle cx="${sx(p.idx).toFixed(1)}" cy="${sy(p.rate).toFixed(1)}" r="3.8" fill="#0f766e" stroke="#ffffff" stroke-width="1.5">
+                <title>${p.label}: ${p.rate.toFixed(4)}%</title>
+            </circle>
+            <text x="${sx(p.idx).toFixed(1)}" y="${padY + h + 15}" font-size="9.5" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="#64748b">${p.label}</text>
+            <text x="${sx(p.idx).toFixed(1)}" y="${(sy(p.rate) - 8).toFixed(1)}" font-size="9" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="#0f766e" font-weight="600">${p.rate.toFixed(2)}%</text>`).join('')}`;
 }
 
 function drawKrdChart(rows) {
     const svg = $('#krd-chart');
-    const maxV = Math.max(0.1, ...rows.map(r => Math.abs(Number(r.effectiveDuration))));
-    const padX = 48, padY = 20, w = 640 - padX - 20, h = 190 - 2 * padY;
+    const maxV = Math.max(0.1, ...rows.map(r => Math.abs(Number(r.effectiveDuration)))) * 1.18;
+    const padX = 52, padY = 20, w = 640 - padX - 24, h = 195 - padY - 26;
     const step = w / (rows.length || 1);
-    const barW = step * 0.6;
+    const barW = Math.min(34, step * 0.56);
     svg.innerHTML = `
+        <defs>
+            <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1d4ed8"/>
+                <stop offset="100%" stop-color="#163e7a"/>
+            </linearGradient>
+        </defs>
         ${gridAndYAxis(padX, padY, w, h, 0, maxV, 2)}
         <line x1="${padX}" y1="${padY + h}" x2="${padX + w}" y2="${padY + h}" stroke="#cbd5e1"/>
         <line x1="${padX}" y1="${padY}" x2="${padX}" y2="${padY + h}" stroke="#cbd5e1"/>
@@ -239,10 +286,10 @@ function drawKrdChart(rows) {
             const bh = (Math.abs(val) / maxV) * (h - 4);
             const x = padX + i * step + (step - barW) / 2;
             const y = padY + h - bh;
-            return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="#1b4d89" rx="2">
+            return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="url(#barGrad)" rx="2">
                 <title>${r.tenor}: KRD=${val.toFixed(6)}, DV01=${Number(r.dv01Per100).toFixed(6)}</title></rect>
-                <text x="${(x + barW / 2).toFixed(1)}" y="${padY + h + 14}" font-size="10" text-anchor="middle" fill="#64748b">${r.tenor}</text>
-                <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" font-size="9" text-anchor="middle" fill="#1e293b">${val.toFixed(2)}</text>`;
+                <text x="${(x + barW / 2).toFixed(1)}" y="${padY + h + 15}" font-size="9.5" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="#64748b">${r.tenor}</text>
+                ${val >= 0.005 ? `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" font-size="9" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="#0f172a" font-weight="600">${val.toFixed(2)}</text>` : ''}`;
         }).join('')}`;
 }
 
@@ -266,9 +313,9 @@ async function renderDemandModel() {
     }
     const series = demandSeriesCache[id];
     $('#demand-stats').innerHTML = `
-        <div class="kpi"><span class="kpi-label">Elasticity (beta)</span><span class="kpi-val">${m.elasticity.value.toFixed(4)}</span><span class="kpi-note">SE ${m.elasticity.standardError.toFixed(4)}</span></div>
-        <div class="kpi"><span class="kpi-label">95% CI</span><span class="kpi-val">[${m.elasticity.lower.toFixed(3)}, ${m.elasticity.upper.toFixed(3)}]</span><span class="kpi-note">Student-t df=${m.degreesOfFreedom}</span></div>
-        <div class="kpi"><span class="kpi-label">R-Squared</span><span class="kpi-val">${m.rSquared !== null ? m.rSquared.toFixed(4) : '—'}</span><span class="kpi-note">Adj ${m.adjustedRSquared !== null ? m.adjustedRSquared.toFixed(4) : '—'}</span></div>
+        <div class="kpi kpi-primary"><span class="kpi-label">Elasticity (beta)</span><span class="kpi-val">${m.elasticity.value.toFixed(4)}</span><span class="kpi-note">SE ${m.elasticity.standardError.toFixed(4)}</span></div>
+        <div class="kpi kpi-primary"><span class="kpi-label">95% CI</span><span class="kpi-val">[${m.elasticity.lower.toFixed(3)}, ${m.elasticity.upper.toFixed(3)}]</span><span class="kpi-note">Student-t df=${m.degreesOfFreedom}</span></div>
+        <div class="kpi kpi-primary"><span class="kpi-label">R-Squared</span><span class="kpi-val">${m.rSquared !== null ? m.rSquared.toFixed(4) : '—'}</span><span class="kpi-note">Adj ${m.adjustedRSquared !== null ? m.adjustedRSquared.toFixed(4) : '—'}</span></div>
         <div class="kpi"><span class="kpi-label">t / p-Value</span><span class="kpi-val">${m.tStatistic.toFixed(2)}</span><span class="kpi-note">p=${m.pValue.toExponential(2)}</span></div>
         <div class="kpi"><span class="kpi-label">Durbin-Watson</span><span class="kpi-val">${m.durbinWatson !== null ? m.durbinWatson.toFixed(3) : '—'}</span><span class="kpi-note">Smearing ${m.smearingFactor.toFixed(4)}</span></div>
         <div class="kpi"><span class="kpi-label">Sample</span><span class="kpi-val">${m.sampleSize} obs</span><span class="kpi-note">${m.origin}</span></div>`;
@@ -280,7 +327,7 @@ async function renderDemandModel() {
 
 function drawDemandChart(m, observations) {
     const svg = $('#demand-chart');
-    const padX = 52, padY = 24, w = 640 - padX - 20, h = 310 - 2 * padY;
+    const padX = 56, padY = 28, w = 640 - padX - 24, h = 320 - padY - 30;
     const pts = observations.map(o => ({
         id: o.observationId,
         p: o.price,
@@ -292,17 +339,23 @@ function drawDemandChart(m, observations) {
     const y0 = m.intercept.value + m.elasticity.value * minX;
     const y1 = m.intercept.value + m.elasticity.value * maxX;
     const allY = [...pts.map(p => p.y), y0, y1];
-    const minY = Math.min(...allY) - 0.03, maxY = Math.max(...allY) + 0.03;
+    const minY = Math.min(...allY) - 0.04, maxY = Math.max(...allY) + 0.04;
     const sx = x => padX + ((x - minX) / (maxX - minX || 1)) * w;
     const sy = y => padY + h - ((y - minY) / (maxY - minY || 1)) * h;
     svg.innerHTML = `
         ${gridAndYAxis(padX, padY, w, h, minY, maxY, 2)}
         <line x1="${padX}" y1="${padY + h}" x2="${padX + w}" y2="${padY + h}" stroke="#cbd5e1"/>
         <line x1="${padX}" y1="${padY}" x2="${padX}" y2="${padY + h}" stroke="#cbd5e1"/>
-        <line x1="${sx(minX)}" y1="${sy(y0)}" x2="${sx(maxX)}" y2="${sy(y1)}" stroke="#b91c1c" stroke-width="2"/>
-        ${pts.map(p => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="3.6" fill="#1b4d89" fill-opacity="0.8">
+        <line x1="${sx(minX).toFixed(1)}" y1="${sy(y0).toFixed(1)}" x2="${sx(maxX).toFixed(1)}" y2="${sy(y1).toFixed(1)}" stroke="#b91c1c" stroke-width="2.2"/>
+        ${pts.map(p => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="4.1" fill="#163e7a" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.2">
             <title>${p.id}: P=${p.p.toFixed(2)}, Q=${p.q.toFixed(2)}</title></circle>`).join('')}
-        <text x="${padX + 8}" y="${padY + h + 16}" font-size="10" fill="#64748b">ln(P) [${minX.toFixed(3)} to ${maxX.toFixed(3)}]</text>`;
+        <text x="${padX + w / 2}" y="${padY + h + 20}" font-size="10" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="#64748b">ln(P) [${minX.toFixed(3)} to ${maxX.toFixed(3)}]</text>
+        <g transform="translate(${padX + 12}, 10)">
+            <circle cx="5" cy="6" r="3.6" fill="#163e7a"/>
+            <text x="14" y="9.5" font-size="10" fill="#1e293b">Synthetic Observations</text>
+            <line x1="140" y1="6" x2="156" y2="6" stroke="#b91c1c" stroke-width="2.2"/>
+            <text x="162" y="9.5" font-size="10" fill="#991b1b" font-weight="600">OLS Regression Fit</text>
+        </g>`;
 }
 
 // 4. Batch, Benchmarks & Audit Replay
@@ -360,7 +413,9 @@ async function verifyReplay(auditId) {
     try {
         const res = await api(`/api/v1/audit/${encodeURIComponent(auditId)}/replay`, { method: 'POST' });
         const msg = `Replay ${res.auditId.slice(0, 8)}… (${res.bondId}): Verified=${res.verified ? 'PASS' : 'FAIL'} | InputHash=${res.inputHashMatches ? 'MATCH' : 'MISMATCH'} | OutputHash=${res.outputHashMatches ? 'MATCH' : 'MISMATCH'} | Replayed Clean/100=${fmt(res.replayedCleanPer100, 8)}`;
-        $('#replay-banner').textContent = msg;
+        const banner = $('#replay-banner');
+        banner.textContent = msg;
+        banner.className = `alert ${res.verified ? 'alert-ok' : ''} mono small mb-10`;
         showStatus(msg, res.verified);
     } catch (e) {
         showStatus(e.message);
@@ -370,6 +425,7 @@ async function verifyReplay(auditId) {
 async function refreshAudit() {
     try {
         const rows = await api('/api/v1/audit?limit=25');
+        $('#ctx-audits').textContent = `H2 SHA-256 (${rows.length} recent)`;
         const tbody = $('#audit-table tbody');
         if (!rows.length) {
             tbody.innerHTML = '<tr><td colspan="9" class="empty">No audit records yet. Price a bond to record an entry.</td></tr>';
@@ -425,7 +481,9 @@ $('#btn-demand-compare').addEventListener('click', (e) => withBusy(e.target, 'Si
             api('/api/v1/health'),
             api('/api/v1/samples')
         ]);
-        $('#health-pill').textContent = `${health.engine} · JDK ${health.javaVersion} · ${health.status}`;
+        $('#health-pill').innerHTML = `<span class="status-dot" aria-hidden="true"></span>${health.engine} · JDK ${health.javaVersion} · ${health.status}`;
+        $('#ctx-calendar').textContent = health.calendarId;
+        $('#ctx-curve').textContent = health.curveSnapshotId;
         drawZeroCurve(samples.curveSnapshot);
         await loadDemandModels();
         await runPrice();

@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BondSphere — Fixed-Income Pricing &amp; Risk Analytics</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">BS</span>
+            <div>
+                <h1>BondSphere</h1>
+                <p class="subtitle">Deterministic Fixed-Income Pricing, Curve Risk &amp; Demand Elasticity Engine</p>
+            </div>
+        </div>
+        <div class="status-group">
+            <span class="badge badge-warn" title="All bundled holiday, curve and demand datasets are synthetic">SYNTHETIC DATA</span>
+            <span id="health-pill" class="badge badge-neutral">Connecting…</span>
+        </div>
+    </div>
+    <nav class="tabs" aria-label="Analytics Workspaces">
+        <button class="tab active" data-tab="pricer">Bond Pricer &amp; Solver</button>
+        <button class="tab" data-tab="curve">Zero Curve &amp; Key-Rate Risk</button>
+        <button class="tab" data-tab="demand">Demand Elasticity</button>
+        <button class="tab" data-tab="batch">Batch, Benchmarks &amp; Audit</button>
+    </nav>
+</header>
+
+<main class="container">
+    <div id="status-banner" class="alert hidden" role="status"></div>
+
+    <!-- TAB 1: BOND PRICER & YIELD SOLVER -->
+    <section id="tab-pricer" class="panel active">
+        <div class="grid-asym">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Term Sheet &amp; Valuation Inputs</h2>
+                        <p class="card-sub">Validated in one pass; calculations run in DECIMAL128</p>
+                    </div>
+                    <div class="btn-group">
+                        <button type="button" id="btn-price" class="btn btn-primary">Price from Yield</button>
+                        <button type="button" id="btn-solve" class="btn btn-secondary">Solve Yield</button>
+                    </div>
+                </div>
+                <form id="bond-form" class="form-grid">
+                    <label>Bond ID <input name="bondId" value="DEMO-A" required></label>
+                    <label>Settlement Date <input type="date" name="settlementDate" value="2026-12-04" required></label>
+                    <label>Issue Date <input type="date" name="issueDate" value="2026-01-01" required></label>
+                    <label>Maturity Date <input type="date" name="maturityDate" value="2030-01-01" required></label>
+                    <label>Face Value <input name="faceValue" value="1000" required></label>
+                    <label>Redemption Value <input name="redemptionValue" value="1000" required></label>
+                    <label>Coupon Rate (decimal) <input name="couponRate" value="0.085" required></label>
+                    <label>Notional Holding <input name="notional" value="1000000" required></label>
+                    <label>Coupon Frequency
+                        <select name="couponFrequency">
+                            <option value="SEMIANNUAL" selected>SEMIANNUAL</option>
+                            <option value="ANNUAL">ANNUAL</option>
+                            <option value="QUARTERLY">QUARTERLY</option>
+                            <option value="MONTHLY">MONTHLY</option>
+                            <option value="ZERO">ZERO</option>
+                        </select>
+                    </label>
+                    <label>Day-Count Convention
+                        <select name="dayCount">
+                            <option value="ACT_ACT_ICMA" selected>ACT_ACT_ICMA</option>
+                            <option value="ACT_365F">ACT_365F</option>
+                            <option value="ACT_360">ACT_360</option>
+                            <option value="THIRTY_360_US_SIFMA">THIRTY_360_US_SIFMA</option>
+                            <option value="THIRTY_360_US_BOND">THIRTY_360_US_BOND</option>
+                            <option value="THIRTY_E_360">THIRTY_E_360</option>
+                        </select>
+                    </label>
+                    <label>Business-Day Rule
+                        <select name="businessDayConvention">
+                            <option value="MODIFIED_FOLLOWING" selected>MODIFIED_FOLLOWING</option>
+                            <option value="FOLLOWING">FOLLOWING</option>
+                            <option value="PRECEDING">PRECEDING</option>
+                            <option value="UNADJUSTED">UNADJUSTED</option>
+                        </select>
+                    </label>
+                    <label>Yield Compounding
+                        <select name="compoundingFrequency">
+                            <option value="SEMIANNUAL" selected>SEMIANNUAL</option>
+                            <option value="ANNUAL">ANNUAL</option>
+                            <option value="QUARTERLY">QUARTERLY</option>
+                            <option value="MONTHLY">MONTHLY</option>
+                        </select>
+                    </label>
+                    <label class="span-2">Yield Convention
+                        <select name="yieldConvention">
+                            <option value="PERIODIC_COUPON_PERIOD" selected>PERIODIC_COUPON_PERIOD (Coupon-period exponents)</option>
+                            <option value="DAY_COUNT_COMPOUNDED">DAY_COUNT_COMPOUNDED (QuantLib ACT/360 &amp; ACT/365F compatible)</option>
+                            <option value="PERIODIC_SIMPLE_LAST_PERIOD">PERIODIC_SIMPLE_LAST_PERIOD (Simple interest in final period)</option>
+                        </select>
+                    </label>
+                    <label>Annual Yield (decimal, 0.0825 = 8.25%) <input name="annualYield" value="0.0825"></label>
+                    <label>Target Clean / 100 (for Solve Yield) <input name="targetCleanPer100" value="100.65605579"></label>
+                </form>
+            </div>
+
+            <div class="stack">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Quoted Valuation &amp; Risk Measures</h2>
+                        <span id="audit-badge" class="mono small muted">Awaiting calculation</span>
+                    </div>
+                    <div class="section-tag">Quoted Prices (per 100 face)</div>
+                    <div class="kpi-grid">
+                        <div class="kpi"><span class="kpi-label">Clean Price</span><span id="kpi-clean" class="kpi-val">—</span><span class="kpi-note">Dirty minus accrued</span></div>
+                        <div class="kpi"><span class="kpi-label">Accrued Interest</span><span id="kpi-accrued" class="kpi-val">—</span><span class="kpi-note">Seller period share</span></div>
+                        <div class="kpi"><span class="kpi-label">Dirty Price</span><span id="kpi-dirty" class="kpi-val">—</span><span class="kpi-note">PV of remaining flows</span></div>
+                    </div>
+                    <div class="section-tag mt-12">Yield &amp; Interest-Rate Risk</div>
+                    <div class="kpi-grid kpi-grid-4">
+                        <div class="kpi"><span class="kpi-label">Yield (YTM)</span><span id="kpi-yield" class="kpi-val">—</span><span class="kpi-note">Quoted annual</span></div>
+                        <div class="kpi"><span class="kpi-label">Mod. Duration</span><span id="kpi-moddur" class="kpi-val">—</span><span class="kpi-note">% dP / 1% dy</span></div>
+                        <div class="kpi"><span class="kpi-label">Convexity</span><span id="kpi-cvx" class="kpi-val">—</span><span class="kpi-note">2nd-order curvature</span></div>
+                        <div class="kpi"><span class="kpi-label">DV01 / 100</span><span id="kpi-dv01" class="kpi-val">—</span><span class="kpi-note">+1 bp price drop</span></div>
+                    </div>
+                    <p id="notional-summary" class="mono small muted mt-12">Holding notional amounts will appear here after pricing.</p>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Price–Yield Shock Ladder (-100 bp to +100 bp)</h2>
+                            <p class="card-sub">Full repricing vs. first-order duration tangent</p>
+                        </div>
+                        <span id="macdur-pill" class="mono small muted">MacDur: —</span>
+                    </div>
+                    <svg id="shock-chart" class="chart" viewBox="0 0 640 220" role="img" aria-label="Price yield shock chart"></svg>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mt-16">
+            <div class="card-header">
+                <div>
+                    <h2>Contractual Cash-Flow &amp; Discounting Schedule</h2>
+                    <p class="card-sub">Unadjusted accrual bounds paired with holiday-adjusted payment dates</p>
+                </div>
+                <span id="flow-count" class="mono small muted">0 flows</span>
+            </div>
+            <div class="table-wrap">
+                <table id="flows-table">
+                    <thead>
+                    <tr>
+                        <th>Accrual Start</th>
+                        <th>Accrual End</th>
+                        <th>Payment Date</th>
+                        <th>Exponent (n)</th>
+                        <th class="num">Coupon</th>
+                        <th class="num">Principal</th>
+                        <th class="num">Discount Factor</th>
+                        <th class="num">PV / 100</th>
+                        <th class="num">PV (Notional)</th>
+                    </tr>
+                    </thead>
+                    <tbody><tr><td colspan="9" class="empty">Run valuation to inspect cash flows.</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- TAB 2: ZERO CURVE & KEY-RATE DURATION -->
+    <section id="tab-curve" class="panel">
+        <div class="grid-asym">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Curve Pricing &amp; Z-Spread Solver</h2>
+                        <p class="card-sub">Uses bond term sheet from Tab 1 on synthetic INR zero curve</p>
+                    </div>
+                    <button type="button" id="btn-curve-price" class="btn btn-primary">Evaluate Curve</button>
+                </div>
+                <form id="curve-form" class="form-grid">
+                    <label>Constant Spread (bps) <input name="spreadBps" value="75"></label>
+                    <label>Target Clean / 100 (optional Z-Spread solve) <input name="targetCleanPer100" placeholder="Leave blank to price at spread"></label>
+                    <label>Parallel Shift (bps) <input name="parallelShockBps" value="50"></label>
+                    <label>Twist Short / Long (bps)
+                        <div class="inline-pair">
+                            <input name="twistShortBps" value="-25" aria-label="Short twist bps">
+                            <input name="twistLongBps" value="25" aria-label="Long twist bps">
+                        </div>
+                    </label>
+                </form>
+                <div class="kpi-grid mt-12">
+                    <div class="kpi"><span class="kpi-label">Curve Clean / 100</span><span id="c-clean" class="kpi-val">—</span><span class="kpi-note">Ex-accrued</span></div>
+                    <div class="kpi"><span class="kpi-label">Effective Duration</span><span id="c-dur" class="kpi-val">—</span><span class="kpi-note">+/-1 bp parallel</span></div>
+                    <div class="kpi"><span class="kpi-label">Sum of KRDs</span><span id="c-krdsum" class="kpi-val">—</span><span class="kpi-note">Vertex additivity</span></div>
+                    <div class="kpi"><span class="kpi-label">Curve DV01 / 100</span><span id="c-dv01" class="kpi-val">—</span><span class="kpi-note">Parallel 1 bp</span></div>
+                    <div class="kpi"><span class="kpi-label">Parallel Shock dP</span><span id="c-par" class="kpi-val">—</span><span class="kpi-note">Per 100 face</span></div>
+                    <div class="kpi"><span class="kpi-label">Twist Shock dP</span><span id="c-twist" class="kpi-val">—</span><span class="kpi-note">Linear tilt</span></div>
+                </div>
+                <p id="c-demand-note" class="small muted mt-12"></p>
+            </div>
+
+            <div class="stack">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Zero Curve (SYNTHETIC-INR-DEMO)</h2>
+                        <span id="curve-meta" class="mono small muted">ACT/365F · SEMIANNUAL · LINEAR</span>
+                    </div>
+                    <svg id="curve-chart" class="chart" viewBox="0 0 640 190" role="img" aria-label="Zero curve chart"></svg>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Key-Rate Duration Exposure by Vertex</h2>
+                        <span class="small muted">+/-1 bp single-node tent bumps</span>
+                    </div>
+                    <svg id="krd-chart" class="chart" viewBox="0 0 640 190" role="img" aria-label="Key-rate duration chart"></svg>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mt-16">
+            <div class="card-header">
+                <h2>Curve Vertices &amp; Key-Rate Sensitivities</h2>
+                <span class="small muted">Linear zero-rate interpolation ensures sum(KRD) matches parallel effective duration</span>
+            </div>
+            <div class="table-wrap">
+                <table id="krd-table">
+                    <thead>
+                    <tr>
+                        <th>Tenor</th>
+                        <th>Vertex Date</th>
+                        <th class="num">Zero Rate (%)</th>
+                        <th class="num">Key-Rate Duration</th>
+                        <th class="num">Key-Rate DV01 / 100</th>
+                    </tr>
+                    </thead>
+                    <tbody><tr><td colspan="5" class="empty">Evaluate curve to inspect vertex exposures.</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- TAB 3: DEMAND ELASTICITY -->
+    <section id="tab-demand" class="panel">
+        <div class="grid-asym">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Log-Log OLS Demand Model</h2>
+                        <p class="card-sub">ln(Q) = alpha + beta * ln(P) + e (Synthetic Series)</p>
+                    </div>
+                    <select id="demand-select" aria-label="Select Demand Instrument"></select>
+                </div>
+                <div id="demand-stats" class="kpi-grid"></div>
+                <div id="demand-warnings" class="mt-12"></div>
+                <div class="notice-box mt-12">
+                    <strong>Statistical Caveat:</strong> Observational OLS captures price-quantity association only. It does not establish causal demand response or control for interest-rate shifts, liquidity, or endogeneity.
+                </div>
+                <div class="form-grid mt-12">
+                    <label>Baseline Clean Price / 100 <input id="dem-p0" value="100.0"></label>
+                    <label>Scenario Clean Price / 100 <input id="dem-p1" value="98.5"></label>
+                </div>
+                <button type="button" id="btn-demand-compare" class="btn btn-primary mt-12">Simulate Demand Change</button>
+                <div id="demand-compare-out" class="small mono mt-12 muted">Enter baseline and scenario prices to project expected quantity shift and 95% slope band.</div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Observed ln(Q) vs. ln(P) &amp; OLS Fit</h2>
+                        <p class="card-sub">Points from bundled synthetic observation series; Student-t confidence intervals</p>
+                    </div>
+                    <span id="demand-eq" class="mono small muted"></span>
+                </div>
+                <svg id="demand-chart" class="chart" viewBox="0 0 640 310" role="img" aria-label="Log-log demand scatter and fit"></svg>
+            </div>
+        </div>
+    </section>
+
+    <!-- TAB 4: BATCH, BENCHMARKS & AUDIT -->
+    <section id="tab-batch" class="panel">
+        <div class="grid-two">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Bounded Parallel Batch Valuation</h2>
+                        <p class="card-sub">Fixed thread pool preserving deterministic submission order</p>
+                    </div>
+                    <div class="inline-pair">
+                        <input id="batch-count" type="number" min="1" max="5000" value="500" title="Portfolio size" style="width:84px">
+                        <input id="batch-threads" type="number" min="1" max="32" value="8" title="Bounded worker threads" style="width:68px">
+                        <button type="button" id="btn-batch" class="btn btn-primary">Run Batch</button>
+                    </div>
+                </div>
+                <label class="checkbox-row">
+                    <input type="checkbox" id="batch-audit-check"> Persist batch records to H2 SHA-256 Audit Ledger
+                </label>
+                <div class="kpi-grid mt-12">
+                    <div class="kpi"><span class="kpi-label">Succeeded</span><span id="b-count" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Throughput</span><span id="b-tput" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Elapsed</span><span id="b-time" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Total Dirty</span><span id="b-dirty" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Portfolio DV01</span><span id="b-dv01" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Failures</span><span id="b-fail" class="kpi-val">—</span></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Live Throughput &amp; Latency Benchmark</h2>
+                        <p class="card-sub">Measures actual JVM pricing &amp; solver percentiles (warmed up)</p>
+                    </div>
+                    <button type="button" id="btn-benchmark" class="btn btn-secondary">Run 1,000-Bond Benchmark</button>
+                </div>
+                <div id="bench-out" class="kpi-grid">
+                    <div class="kpi"><span class="kpi-label">1-Thread Price</span><span id="bm-1t" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Parallel Price</span><span id="bm-nt" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Speedup</span><span id="bm-spd" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Price p50 / p99</span><span id="bm-plat" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Yield Solve Rate</span><span id="bm-srate" class="kpi-val">—</span></div>
+                    <div class="kpi"><span class="kpi-label">Solve p50 / p99</span><span id="bm-slat" class="kpi-val">—</span></div>
+                </div>
+                <p id="bench-env" class="mono small muted mt-12">Click Run Benchmark to measure on current host.</p>
+            </div>
+        </div>
+
+        <div class="card mt-16">
+            <div class="card-header">
+                <h2>Batch Results Preview (First 50 Ordered Items)</h2>
+                <span class="small muted">Ordered by submission index</span>
+            </div>
+            <div class="table-wrap">
+                <table id="batch-table">
+                    <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Task ID</th>
+                        <th>Bond ID</th>
+                        <th>Status</th>
+                        <th class="num">Clean / 100</th>
+                        <th class="num">Dirty / 100</th>
+                        <th class="num">Mod Dur</th>
+                        <th class="num">DV01 / 100</th>
+                    </tr>
+                    </thead>
+                    <tbody><tr><td colspan="8" class="empty">Run a batch valuation to inspect ordered output.</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card mt-16">
+            <div class="card-header">
+                <div>
+                    <h2>H2 Valuation Audit &amp; Replay Ledger</h2>
+                    <p class="card-sub">Click Verify Replay on any record to recompute and confirm SHA-256 input &amp; output parity</p>
+                </div>
+                <button type="button" id="btn-refresh-audit" class="btn btn-secondary">Refresh</button>
+            </div>
+            <div id="replay-banner" class="small mono muted mb-10"></div>
+            <div class="table-wrap">
+                <table id="audit-table">
+                    <thead>
+                    <tr>
+                        <th>Time (UTC)</th>
+                        <th>Operation</th>
+                        <th>Bond</th>
+                        <th class="num">Clean / 100</th>
+                        <th class="num">Yield</th>
+                        <th>Invariants</th>
+                        <th>Input SHA-256</th>
+                        <th>Output SHA-256</th>
+                        <th>Replay</th>
+                    </tr>
+                    </thead>
+                    <tbody><tr><td colspan="9" class="empty">No audit records yet. Price a bond to record an entry.</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>
